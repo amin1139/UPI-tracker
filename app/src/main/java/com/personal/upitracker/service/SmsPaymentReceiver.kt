@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
-import android.util.Log
 import java.util.Locale
 
 class SmsPaymentReceiver : BroadcastReceiver() {
@@ -31,23 +30,18 @@ class SmsPaymentReceiver : BroadcastReceiver() {
             val isTransactional = TRANSACTION_KEYWORDS.any { keyword -> lowerBody.contains(keyword) }
             if (!isTransactional) continue
 
-            val log = CapturedNotificationLog(
+            PaymentEventProcessor.processIncomingEvent(
+                context = context,
                 appName = "SMS ($sender)",
                 packageName = "BANK_SMS",
                 title = sender,
-                text = fullBody,
-                bigText = "",
+                body = fullBody,
                 timestamp = now
             )
-
-            NotificationLogStore.addLog(context.applicationContext, log)
-            Log.d(TAG, "SMS captured from $sender: $fullBody")
         }
     }
 
     companion object {
-        private const val TAG = "UPITracker"
-
         private val TRANSACTION_KEYWORDS = listOf(
             "upi",
             "debited",

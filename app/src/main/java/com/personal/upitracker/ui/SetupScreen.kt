@@ -7,9 +7,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,12 +36,15 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -56,8 +62,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.personal.upitracker.parser.DuplicatePaymentGuard
 import com.personal.upitracker.service.CapturedNotificationLog
 import com.personal.upitracker.service.NotificationLogStore
+import com.personal.upitracker.service.PaymentEventProcessor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -169,6 +177,25 @@ fun SetupScreen(modifier: Modifier = Modifier) {
                         data = Uri.fromParts("package", context.packageName, null)
                     }
                     context.startActivity(intent)
+                }
+            )
+        }
+
+        item {
+            TestSimulatorCard(
+                onRunSimulation = { appName, title, body ->
+                    PaymentEventProcessor.processIncomingEvent(
+                        context = context,
+                        appName = appName,
+                        packageName = "TEST_SIM",
+                        title = title,
+                        body = body
+                    )
+                    logs = NotificationLogStore.getLogs(context)
+                },
+                onResetDuplicateTimer = {
+                    DuplicatePaymentGuard.reset(context)
+                    Toast.makeText(context, "Duplicate timer reset", Toast.LENGTH_SHORT).show()
                 }
             )
         }
@@ -435,6 +462,123 @@ private fun DeviceSettingsHelperCard(
 }
 
 @Composable
+private fun TestSimulatorCard(
+    onRunSimulation: (appName: String, title: String, body: String) -> Unit,
+    onResetDuplicateTimer: () -> Unit
+) {
+    var customSmsText by remember { mutableStateOf("") }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Test Simulator (Temporary)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Test parsing and deduplication with 1 tap without making real UPI payments.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = {
+                        onRunSimulation(
+                            "SMS (TEST-INDBNK)",
+                            "TEST-INDBNK",
+                            "Sent Rs.10.00 from A/c *1165 on 26-12-26 to Mrs NAZNEEN BEGAM.RRN 209701090917.Avl Bal Rs.3241.25.Not you?SMS BLOCK to 9289592895-Indian Bank"
+                        )
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(text = "Debit ₹10")
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        onRunSimulation(
+                            "GPay (Test)",
+                            "Google Pay",
+                            "Paid ₹250.50 to Zomato via UPI"
+                        )
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(text = "UPI ₹250.50")
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        onRunSimulation(
+                            "SMS (TEST-BANK)",
+                            "TEST-BANK",
+                            "Credited Rs.500.00 to A/c *1165. Avl Bal Rs.3741.25"
+                        )
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(text = "Credit/Spam")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = customSmsText,
+                onValueChange = { customSmsText = it },
+                placeholder = { Text("Paste any custom SMS text to test...") },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onResetDuplicateTimer) {
+                    Text(text = "Reset Duplicate Timer")
+                }
+
+                Button(
+                    onClick = {
+                        onRunSimulation(
+                            "SMS (CUSTOM-TEST)",
+                            "CUSTOM-TEST",
+                            customSmsText.trim()
+                        )
+                    },
+                    enabled = customSmsText.isNotBlank()
+                ) {
+                    Text(text = "Run Custom Test")
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun NotificationLogCard(log: CapturedNotificationLog) {
     val formattedTime = remember(log.timestamp) {
         if (log.timestamp > 0L) {
@@ -503,6 +647,40 @@ private fun NotificationLogCard(log: CapturedNotificationLog) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            if (log.parseStatus.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                ParseStatusBadge(status = log.parseStatus)
+            }
         }
+    }
+}
+
+@Composable
+private fun ParseStatusBadge(status: String) {
+    val isDark = isSystemInDarkTheme()
+    val (bgColor, contentColor) = when {
+        status.startsWith("PARSED DEBIT") -> {
+            if (isDark) Color(0xFF1B3B24) to Color(0xFF81C784)
+            else Color(0xFFE8F5E9) to Color(0xFF1B5E20)
+        }
+        status.startsWith("DUPLICATE BLOCKED") -> {
+            if (isDark) Color(0xFF3E2723) to Color(0xFFFFB74D)
+            else Color(0xFFFFF3E0) to Color(0xFFE65100)
+        }
+        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = bgColor
+    ) {
+        Text(
+            text = status,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }

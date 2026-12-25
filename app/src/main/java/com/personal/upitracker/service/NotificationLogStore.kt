@@ -10,7 +10,8 @@ data class CapturedNotificationLog(
     val title: String,
     val text: String,
     val bigText: String,
-    val timestamp: Long
+    val timestamp: Long,
+    val parseStatus: String = ""
 )
 
 object NotificationLogStore {
@@ -53,7 +54,8 @@ object NotificationLogStore {
                         title = obj.optString("title", ""),
                         text = obj.optString("text", ""),
                         bigText = obj.optString("bigText", ""),
-                        timestamp = obj.optLong("timestamp", 0L)
+                        timestamp = obj.optLong("timestamp", 0L),
+                        parseStatus = obj.optString("parseStatus", "")
                     )
                 )
             }
@@ -86,6 +88,7 @@ object NotificationLogStore {
             put("text", text)
             put("bigText", bigText)
             put("timestamp", timestamp)
+            put("parseStatus", parseStatus)
         }
     }
 }

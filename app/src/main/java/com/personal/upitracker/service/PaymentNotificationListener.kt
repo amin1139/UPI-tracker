@@ -3,7 +3,6 @@ package com.personal.upitracker.service
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import android.util.Log
 
 class PaymentNotificationListener : NotificationListenerService() {
 
@@ -25,25 +24,18 @@ class PaymentNotificationListener : NotificationListenerService() {
 
         if (title.isBlank() && text.isBlank() && bigText.isBlank()) return
 
-        val log = CapturedNotificationLog(
+        PaymentEventProcessor.processIncomingEvent(
+            context = applicationContext,
             appName = appName,
             packageName = sbn.packageName,
             title = title,
-            text = text,
+            body = text,
             bigText = bigText,
             timestamp = if (sbn.postTime > 0L) sbn.postTime else System.currentTimeMillis()
-        )
-
-        NotificationLogStore.addLog(applicationContext, log)
-        Log.d(
-            TAG,
-            "Captured [$appName] (${sbn.packageName}) | title=\"$title\" | text=\"$text\" | bigText=\"$bigText\""
         )
     }
 
     companion object {
-        private const val TAG = "UPITracker"
-
         private val TARGET_PACKAGES = mapOf(
             "com.google.android.apps.nbu.paisa.user" to "GPay",
             "com.phonepe.app" to "PhonePe",
