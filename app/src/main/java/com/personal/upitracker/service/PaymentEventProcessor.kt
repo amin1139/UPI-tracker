@@ -1,6 +1,7 @@
 package com.personal.upitracker.service
 
 import android.content.Context
+import android.provider.Settings
 import android.util.Log
 import com.personal.upitracker.parser.DuplicatePaymentGuard
 import com.personal.upitracker.parser.ParsedPayment
@@ -39,8 +40,14 @@ object PaymentEventProcessor {
             }
             else -> {
                 validPayment = parsed
-                "PARSED DEBIT: ₹${parsed.amount}" +
+                val baseStatus = "PARSED DEBIT: ₹${parsed.amount}" +
                     if (parsed.recipient.isNotBlank()) " → ${parsed.recipient}" else ""
+                if (Settings.canDrawOverlays(appContext)) {
+                    PopupOverlayService.start(appContext, parsed)
+                    baseStatus
+                } else {
+                    "$baseStatus (Overlay OFF)"
+                }
             }
         }
 

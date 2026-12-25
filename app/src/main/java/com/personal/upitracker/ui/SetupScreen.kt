@@ -94,6 +94,10 @@ fun isSmsPermissionGranted(context: Context): Boolean {
     return receiveGranted && readGranted
 }
 
+fun isOverlayPermissionGranted(context: Context): Boolean {
+    return Settings.canDrawOverlays(context)
+}
+
 @Composable
 fun SetupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -101,6 +105,7 @@ fun SetupScreen(modifier: Modifier = Modifier) {
 
     var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
     var smsPermissionGranted by remember { mutableStateOf(isSmsPermissionGranted(context)) }
+    var overlayPermissionGranted by remember { mutableStateOf(isOverlayPermissionGranted(context)) }
     var showSmsRestrictedHint by remember { mutableStateOf(false) }
     var logs by remember { mutableStateOf(NotificationLogStore.getLogs(context)) }
 
@@ -122,6 +127,7 @@ fun SetupScreen(modifier: Modifier = Modifier) {
                 if (smsGranted) {
                     showSmsRestrictedHint = false
                 }
+                overlayPermissionGranted = isOverlayPermissionGranted(context)
                 logs = NotificationLogStore.getLogs(context)
             }
         }
@@ -166,6 +172,19 @@ fun SetupScreen(modifier: Modifier = Modifier) {
                             Manifest.permission.READ_SMS
                         )
                     )
+                }
+            )
+        }
+
+        item {
+            OverlayPermissionCard(
+                isEnabled = overlayPermissionGranted,
+                onOpenSettings = {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    context.startActivity(intent)
                 }
             )
         }
@@ -223,6 +242,7 @@ fun SetupScreen(modifier: Modifier = Modifier) {
                         if (smsGranted) {
                             showSmsRestrictedHint = false
                         }
+                        overlayPermissionGranted = isOverlayPermissionGranted(context)
                         logs = NotificationLogStore.getLogs(context)
                     }) {
                         Icon(
@@ -417,6 +437,54 @@ private fun SmsPermissionCard(
                 enabled = !isEnabled
             ) {
                 Text(text = if (isEnabled) "SMS Permission Granted" else "Grant SMS Permission")
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverlayPermissionCard(
+    isEnabled: Boolean,
+    onOpenSettings: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Overlay Permission",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                StatusBadge(isEnabled = isEnabled)
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "Allows \"Display over other apps\" so the floating payment note popup can appear after a detected UPI debit.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = onOpenSettings,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "Open Overlay Settings")
             }
         }
     }
