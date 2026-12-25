@@ -1,10 +1,14 @@
 package com.personal.upitracker.ui
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -69,18 +74,46 @@ fun isNotificationListenerEnabled(context: Context): Boolean {
     }
 }
 
+fun isSmsPermissionGranted(context: Context): Boolean {
+    val receiveGranted = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.RECEIVE_SMS
+    ) == PackageManager.PERMISSION_GRANTED
+    val readGranted = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.READ_SMS
+    ) == PackageManager.PERMISSION_GRANTED
+    return receiveGranted && readGranted
+}
+
 @Composable
 fun SetupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
+    var smsPermissionGranted by remember { mutableStateOf(isSmsPermissionGranted(context)) }
+    var showSmsRestrictedHint by remember { mutableStateOf(false) }
     var logs by remember { mutableStateOf(NotificationLogStore.getLogs(context)) }
+
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val granted = (results[Manifest.permission.RECEIVE_SMS] == true &&
+            results[Manifest.permission.READ_SMS] == true) || isSmsPermissionGranted(context)
+        smsPermissionGranted = granted
+        showSmsRestrictedHint = !granted
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 listenerEnabled = isNotificationListenerEnabled(context)
+                val smsGranted = isSmsPermissionGranted(context)
+                smsPermissionGranted = smsGranted
+                if (smsGranted) {
+                    showSmsRestrictedHint = false
+                }
                 logs = NotificationLogStore.getLogs(context)
             }
         }
@@ -115,6 +148,21 @@ fun SetupScreen(modifier: Modifier = Modifier) {
         }
 
         item {
+            SmsPermissionCard(
+                isEnabled = smsPermissionGranted,
+                showRestrictedHint = showSmsRestrictedHint && !smsPermissionGranted,
+                onRequestPermission = {
+                    smsPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.RECEIVE_SMS,
+                            Manifest.permission.READ_SMS
+                        )
+                    )
+                }
+            )
+        }
+
+        item {
             DeviceSettingsHelperCard(
                 onOpenAppInfo = {
                     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -143,6 +191,11 @@ fun SetupScreen(modifier: Modifier = Modifier) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = {
                         listenerEnabled = isNotificationListenerEnabled(context)
+                        val smsGranted = isSmsPermissionGranted(context)
+                        smsPermissionGranted = smsGranted
+                        if (smsGranted) {
+                            showSmsRestrictedHint = false
+                        }
                         logs = NotificationLogStore.getLogs(context)
                     }) {
                         Icon(
@@ -173,7 +226,7 @@ fun SetupScreen(modifier: Modifier = Modifier) {
                     )
                 ) {
                     Text(
-                        text = "Koi notification abhi capture nahi hua hai. Permission ON karke koi ₹1 UPI payment test karo.",
+                        text = "Koi notification ya bank SMS abhi capture nahi hua hai. SMS Permission ON karke ₹1 payment test karo.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -181,10 +234,10 @@ fun SetupScreen(modifier: Modifier = Modifier) {
                 }
             }
         } else {
-            items(
+            itemsIndexed(
                 items = logs,
-                key = { "${it.timestamp}_${it.packageName}_${it.title.hashCode()}_${it.text.hashCode()}" }
-            ) { log ->
+                key = { index, log -> "${index}_${log.timestamp}_${log.packageName}" }
+            ) { _, log ->
                 NotificationLogCard(log = log)
             }
         }
@@ -192,10 +245,7 @@ fun SetupScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NotificationAccessCard(
-    isEnabled: Boolean,
-    onOpenSettings: () -> Unit
-) {
+private fun StatusBadge(isEnabled: Boolean) {
     val isDark = isSystemInDarkTheme()
     val badgeBg = if (isEnabled) {
         if (isDark) Color(0xFF1B3B24) else Color(0xFFE8F5E9)
@@ -213,6 +263,36 @@ private fun NotificationAccessCard(
         if (isDark) Color(0xFFE57373) else Color(0xFFD32F2F)
     }
 
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = badgeBg
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(badgeDot)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (isEnabled) "Enabled" else "Not Enabled",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = badgeContent
+            )
+        }
+    }
+}
+
+@Composable
+private fun NotificationAccessCard(
+    isEnabled: Boolean,
+    onOpenSettings: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -233,29 +313,7 @@ private fun NotificationAccessCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = badgeBg
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(badgeDot)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isEnabled) "Enabled" else "Not Enabled",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = badgeContent
-                        )
-                    }
-                }
+                StatusBadge(isEnabled = isEnabled)
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -273,6 +331,65 @@ private fun NotificationAccessCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(text = "Open Notification Access")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmsPermissionCard(
+    isEnabled: Boolean,
+    showRestrictedHint: Boolean,
+    onRequestPermission: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "SMS Permission",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                StatusBadge(isEnabled = isEnabled)
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "Captures bank debit SMS when apps like GPay do not post outgoing payment notifications.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (showRestrictedHint) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Android 13+/MIUI pe pehle App Info → 3 dots → Allow restricted settings ON karein.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = onRequestPermission,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isEnabled
+            ) {
+                Text(text = if (isEnabled) "SMS Permission Granted" else "Grant SMS Permission")
             }
         }
     }
