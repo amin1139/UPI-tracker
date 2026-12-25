@@ -34,11 +34,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.personal.upitracker.data.AppDatabase
 import com.personal.upitracker.ui.theme.UPITrackerTheme
 
 class MainActivity : ComponentActivity() {
+    private lateinit var database: AppDatabase
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        database = AppDatabase.getDatabase(applicationContext)
         enableEdgeToEdge()
         setContent {
             UPITrackerTheme {
@@ -91,7 +95,7 @@ fun StatusScreen(modifier: Modifier = Modifier) {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Step 1 Build Successful",
+                    text = "Step 2 Ready: Room Database Configured",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -115,7 +119,7 @@ fun StatusScreen(modifier: Modifier = Modifier) {
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Ready for Step 2",
+                            text = "Database Initialized",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = badgeContentColor
