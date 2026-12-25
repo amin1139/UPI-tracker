@@ -55,8 +55,16 @@ fun HomeScreen(
     viewModel: PaymentViewModel,
     modifier: Modifier = Modifier
 ) {
-    val payments by viewModel.allPayments.collectAsState()
+    val payments by viewModel.filteredPayments.collectAsState()
+    val selectedFilter by viewModel.selectedAppFilter.collectAsState()
     val totalSpent by viewModel.totalSpent.collectAsState()
+    val displayedTotal = remember(selectedFilter, totalSpent, payments) {
+        if (selectedFilter == PaymentViewModel.FILTER_ALL) {
+            totalSpent
+        } else {
+            payments.sumOf { it.amount }
+        }
+    }
     var showAddDialog by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -89,9 +97,27 @@ fun HomeScreen(
 
             item {
                 SummaryCard(
-                    totalSpent = totalSpent,
-                    transactionCount = payments.size
+                    totalSpent = displayedTotal,
+                    transactionCount = payments.size,
+                    filterLabel = selectedFilter
                 )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PaymentViewModel.APP_FILTERS.forEach { filter ->
+                        FilterChip(
+                            selected = selectedFilter == filter,
+                            onClick = { viewModel.selectAppFilter(filter) },
+                            label = { Text(filter) }
+                        )
+                    }
+                }
             }
 
             item {
@@ -113,8 +139,13 @@ fun HomeScreen(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                         )
                     ) {
+                        val emptyMessage = if (selectedFilter == PaymentViewModel.FILTER_ALL) {
+                            "No payments logged yet. Tap + to add a manual entry."
+                        } else {
+                            "No $selectedFilter payments found."
+                        }
                         Text(
-                            text = "No payments logged yet. Tap + to add a manual entry.",
+                            text = emptyMessage,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp)
@@ -146,10 +177,16 @@ fun HomeScreen(
 @Composable
 private fun SummaryCard(
     totalSpent: Double,
-    transactionCount: Int
+    transactionCount: Int,
+    filterLabel: String
 ) {
     val formattedTotal = remember(totalSpent) {
         String.format(Locale.getDefault(), "₹%.2f", totalSpent)
+    }
+    val heading = if (filterLabel == PaymentViewModel.FILTER_ALL) {
+        "Total Tracked Spend"
+    } else {
+        "$filterLabel Spend"
     }
 
     Card(
@@ -161,7 +198,7 @@ private fun SummaryCard(
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
-                text = "Total Tracked Spend",
+                text = heading,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )

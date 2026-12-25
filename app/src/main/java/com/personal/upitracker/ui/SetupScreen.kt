@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -50,6 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,10 +66,16 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.personal.upitracker.data.AppDatabase
+import com.personal.upitracker.data.CsvExporter
 import com.personal.upitracker.parser.DuplicatePaymentGuard
 import com.personal.upitracker.service.CapturedNotificationLog
 import com.personal.upitracker.service.NotificationLogStore
 import com.personal.upitracker.service.PaymentEventProcessor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -102,11 +112,14 @@ fun isOverlayPermissionGranted(context: Context): Boolean {
 fun SetupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
 
     var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
     var smsPermissionGranted by remember { mutableStateOf(isSmsPermissionGranted(context)) }
     var overlayPermissionGranted by remember { mutableStateOf(isOverlayPermissionGranted(context)) }
     var showSmsRestrictedHint by remember { mutableStateOf(false) }
+    var isExportingCsv by remember { mutableStateOf(false) }
+    var showDevTools by remember { mutableStateOf(false) }
     var logs by remember { mutableStateOf(NotificationLogStore.getLogs(context)) }
 
     val smsPermissionLauncher = rememberLauncherForActivityResult(
@@ -116,6 +129,56 @@ fun SetupScreen(modifier: Modifier = Modifier) {
             results[Manifest.permission.READ_SMS] == true) || isSmsPermissionGranted(context)
         smsPermissionGranted = granted
         showSmsRestrictedHint = !granted
+    }
+
+    val createCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isExportingCsv = true
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                val payments = AppDatabase.getDatabase(context.applicationContext)
+                    .paymentDao()
+                    .getAllPayments()
+                    .first()
+
+                if (payments.isEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "No payments to export", Toast.LENGTH_SHORT).show()
+                    }
+                    return@launch
+                }
+
+                val csvContent = CsvExporter.buildCsvContent(payments)
+                val outputStream = context.contentResolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("Unable to open destination file")
+
+                outputStream.use { stream ->
+                    stream.write(csvContent.toByteArray(Charsets.UTF_8))
+                }
+
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        "Exported ${payments.size} payments to CSV!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        "Export failed: ${e.message ?: "Unknown error"}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    isExportingCsv = false
+                }
+            }
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -144,20 +207,10 @@ fun SetupScreen(modifier: Modifier = Modifier) {
     ) {
         item {
             Text(
-                text = "Setup & Debug",
+                text = "Setup",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
-            )
-        }
-
-        item {
-            NotificationAccessCard(
-                isEnabled = listenerEnabled,
-                onOpenSettings = {
-                    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                    context.startActivity(intent)
-                }
             )
         }
 
@@ -190,6 +243,25 @@ fun SetupScreen(modifier: Modifier = Modifier) {
         }
 
         item {
+            NotificationAccessCard(
+                isEnabled = listenerEnabled,
+                onOpenSettings = {
+                    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    context.startActivity(intent)
+                }
+            )
+        }
+
+        item {
+            DataBackupCard(
+                isExporting = isExportingCsv,
+                onExportClick = {
+                    createCsvLauncher.launch(CsvExporter.defaultBackupFileName())
+                }
+            )
+        }
+
+        item {
             DeviceSettingsHelperCard(
                 onOpenAppInfo = {
                     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -201,91 +273,100 @@ fun SetupScreen(modifier: Modifier = Modifier) {
         }
 
         item {
-            TestSimulatorCard(
-                onRunSimulation = { appName, title, body ->
-                    PaymentEventProcessor.processIncomingEvent(
-                        context = context,
-                        appName = appName,
-                        packageName = "TEST_SIM",
-                        title = title,
-                        body = body
-                    )
-                    logs = NotificationLogStore.getLogs(context)
-                },
-                onResetDuplicateTimer = {
-                    DuplicatePaymentGuard.reset(context)
-                    Toast.makeText(context, "Duplicate timer reset", Toast.LENGTH_SHORT).show()
-                }
+            DeveloperToolsToggleCard(
+                expanded = showDevTools,
+                onToggle = { showDevTools = !showDevTools }
             )
         }
 
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Captured Notifications (Last 25)",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = {
-                        listenerEnabled = isNotificationListenerEnabled(context)
-                        val smsGranted = isSmsPermissionGranted(context)
-                        smsPermissionGranted = smsGranted
-                        if (smsGranted) {
-                            showSmsRestrictedHint = false
-                        }
-                        overlayPermissionGranted = isOverlayPermissionGranted(context)
-                        logs = NotificationLogStore.getLogs(context)
-                    }) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Refresh"
-                        )
-                    }
-                    IconButton(onClick = {
-                        NotificationLogStore.clearLogs(context)
-                        logs = emptyList()
-                    }) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Clear"
-                        )
-                    }
-                }
-            }
-        }
-
-        if (logs.isEmpty()) {
+        if (showDevTools) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
+                TestSimulatorCard(
+                    onRunSimulation = { appName, title, body ->
+                        PaymentEventProcessor.processIncomingEvent(
+                            context = context,
+                            appName = appName,
+                            packageName = "TEST_SIM",
+                            title = title,
+                            body = body
+                        )
+                        logs = NotificationLogStore.getLogs(context)
+                    },
+                    onResetDuplicateTimer = {
+                        DuplicatePaymentGuard.reset(context)
+                        Toast.makeText(context, "Duplicate timer reset", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Koi notification ya bank SMS abhi capture nahi hua hai. SMS Permission ON karke ₹1 payment test karo.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
+                        text = "Captured Notifications (Last 25)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f)
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            listenerEnabled = isNotificationListenerEnabled(context)
+                            val smsGranted = isSmsPermissionGranted(context)
+                            smsPermissionGranted = smsGranted
+                            if (smsGranted) {
+                                showSmsRestrictedHint = false
+                            }
+                            overlayPermissionGranted = isOverlayPermissionGranted(context)
+                            logs = NotificationLogStore.getLogs(context)
+                        }) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh"
+                            )
+                        }
+                        IconButton(onClick = {
+                            NotificationLogStore.clearLogs(context)
+                            logs = emptyList()
+                        }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Clear"
+                            )
+                        }
+                    }
                 }
             }
-        } else {
-            itemsIndexed(
-                items = logs,
-                key = { index, log -> "${index}_${log.timestamp}_${log.packageName}" }
-            ) { _, log ->
-                NotificationLogCard(log = log)
+
+            if (logs.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        Text(
+                            text = "Koi notification ya bank SMS abhi capture nahi hua hai. SMS Permission ON karke ₹1 payment test karo.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(
+                    items = logs,
+                    key = { index, log -> "${index}_${log.timestamp}_${log.packageName}" }
+                ) { _, log ->
+                    NotificationLogCard(log = log)
+                }
             }
         }
     }
@@ -525,6 +606,90 @@ private fun DeviceSettingsHelperCard(
             ) {
                 Text(text = "Open App Info")
             }
+        }
+    }
+}
+
+@Composable
+private fun DataBackupCard(
+    isExporting: Boolean,
+    onExportClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Data Backup (CSV)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "Local database ka backup .csv file mein save karein (Excel / Google Sheets compatible).",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = onExportClick,
+                enabled = !isExporting,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = if (isExporting) "Exporting..." else "Export Payments to CSV")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeveloperToolsToggleCard(
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Developer & Debug Tools",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (expanded) "Tap to hide simulator and logs" else "Test simulator & captured notification logs",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
