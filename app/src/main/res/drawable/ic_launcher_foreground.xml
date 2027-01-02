@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Rounded square fintech badge (strictly within safe zone 26..82) -->
+    <path
+        android:fillColor="#142622"
+        android:pathData="M42,29 L66,29 C73.18,29 79,34.82 79,42 L79,66 C79,73.18 73.18,79 66,79 L42,79 C34.82,79 29,73.18 29,66 L29,42 C29,34.82 34.82,29 42,29 Z"
+        android:strokeWidth="3.4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="79"
+                android:endY="79"
+                android:startX="29"
+                android:startY="29"
+                android:type="linear">
+                <item
+                    android:color="#4ADE80"
+                    android:offset="0.0" />
+                <item
+                    android:color="#22C55E"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Bold geometric Indian Rupee symbol (₹) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M43.5,40.5 L63.5,40.5 M43.5,48 L63.5,48 M48.5,40.5 C59.5,40.5 59.5,55.5 44.5,55.5 L59.5,68"
+        android:strokeColor="#4ADE80"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+
+    <!-- Dark cutout ring behind corner checkmark badge -->
+    <path
+        android:fillColor="#0F171A"
+        android:pathData="M63.8,73 a9.2,9.2 0 1,0 18.4,0 a9.2,9.2 0 1,0 -18.4,0" />
+
+    <!-- Emerald corner badge -->
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M66,73 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+
+    <!-- Crisp minimal checkmark -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M69.6,73.1 L72,75.5 L76.6,70.6"
+        android:strokeColor="#0F171A"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.1" />
+
+</vector>

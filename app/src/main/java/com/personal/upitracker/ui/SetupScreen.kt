@@ -685,7 +685,10 @@ private fun DeviceSettingsHelperCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Open App Info → Other permissions → 'Display pop-up windows while running in the background' → Always allow, plus Autostart ON and Battery: No restrictions.",
+                text = "On MIUI / HyperOS, open App Info and enable all 3:\n" +
+                    "1. Other permissions → Service SMS (Always allow)\n" +
+                    "2. Other permissions → Display pop-up windows while running in the background (Always allow)\n" +
+                    "3. Autostart (ON) & Battery saver (No restrictions)",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

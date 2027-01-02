@@ -5,6 +5,7 @@ import android.util.Log
 import com.personal.upitracker.parser.DuplicatePaymentGuard
 import com.personal.upitracker.parser.ParsedPayment
 import com.personal.upitracker.parser.PaymentParser
+import com.personal.upitracker.ui.PopupActivity
 
 object PaymentEventProcessor {
 
@@ -41,7 +42,13 @@ object PaymentEventProcessor {
                 validPayment = parsed
                 val baseStatus = "PARSED DEBIT: ₹${parsed.amount}" +
                     if (parsed.recipient.isNotBlank()) " → ${parsed.recipient}" else ""
-                val triggerResult = PopupOverlayService.start(appContext, parsed)
+                val launched = PopupActivity.launch(appContext, parsed)
+                val triggerResult = if (launched) {
+                    "Popup launched"
+                } else {
+                    PaymentFallbackNotifier.showFallbackNotification(appContext, parsed)
+                    "Fallback notification"
+                }
                 "$baseStatus | $triggerResult"
             }
         }

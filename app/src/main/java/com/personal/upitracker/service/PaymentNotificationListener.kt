@@ -10,7 +10,10 @@ class PaymentNotificationListener : NotificationListenerService() {
         super.onNotificationPosted(sbn)
         if (sbn == null) return
 
-        val appName = TARGET_PACKAGES[sbn.packageName] ?: return
+        val isSmsApp = sbn.packageName in SMS_PACKAGES
+        val mappedUpiApp = TARGET_PACKAGES[sbn.packageName]
+        if (!isSmsApp && mappedUpiApp == null) return
+
         val notification = sbn.notification ?: return
 
         val flags = notification.flags
@@ -24,12 +27,19 @@ class PaymentNotificationListener : NotificationListenerService() {
 
         if (title.isBlank() && text.isBlank() && bigText.isBlank()) return
 
+        val appName = if (isSmsApp) {
+            "SMS (${title.ifBlank { "Bank" }})"
+        } else {
+            mappedUpiApp!!
+        }
+        val body = bigText.ifBlank { text }
+
         PaymentEventProcessor.processIncomingEvent(
             context = applicationContext,
             appName = appName,
             packageName = sbn.packageName,
             title = title,
-            body = text,
+            body = body,
             bigText = bigText,
             timestamp = if (sbn.postTime > 0L) sbn.postTime else System.currentTimeMillis()
         )
@@ -41,6 +51,13 @@ class PaymentNotificationListener : NotificationListenerService() {
             "com.phonepe.app" to "PhonePe",
             "net.one97.paytm" to "Paytm",
             "in.org.npci.upiapp" to "BHIM"
+        )
+
+        private val SMS_PACKAGES = setOf(
+            "com.google.android.apps.messaging",
+            "com.android.mms",
+            "com.miui.mms",
+            "com.samsung.android.messaging"
         )
     }
 }
