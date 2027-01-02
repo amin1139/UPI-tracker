@@ -55,7 +55,8 @@ class PaymentViewModel(private val repository: PaymentRepository) : ViewModel() 
         amount: Double,
         note: String,
         tag: String,
-        appName: String = "Manual"
+        appName: String = "Manual",
+        rawText: String = ""
     ) {
         viewModelScope.launch {
             repository.insert(
@@ -63,7 +64,8 @@ class PaymentViewModel(private val repository: PaymentRepository) : ViewModel() 
                     amount = amount,
                     note = note.trim(),
                     tag = tag,
-                    appName = appName
+                    appName = appName,
+                    rawText = rawText
                 )
             )
         }

@@ -140,7 +140,11 @@ class PopupOverlayService : Service() {
         rawText: String
     ) {
         if (!Settings.canDrawOverlays(this)) {
-            Log.w(TAG, "Overlay permission revoked before showing popup")
+            Log.w(TAG, "Overlay permission revoked before showing popup — posting fallback")
+            PaymentFallbackNotifier.showFallbackNotification(
+                applicationContext,
+                ParsedPayment(amount, recipient, appName, rawText)
+            )
             stopSelf()
             return
         }
@@ -413,7 +417,11 @@ class PopupOverlayService : Service() {
                 imm?.showSoftInput(noteInput, InputMethodManager.SHOW_IMPLICIT)
             }, 120L)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to attach overlay view", e)
+            Log.e(TAG, "Failed to attach overlay view — posting fallback notification", e)
+            PaymentFallbackNotifier.showFallbackNotification(
+                applicationContext,
+                ParsedPayment(amount, recipient, appName, rawText)
+            )
             overlayView = null
             stopSelf()
         }
@@ -493,10 +501,11 @@ class PopupOverlayService : Service() {
         private val COLOR_TEXT_LABEL = Color.parseColor("#A9B4C0")
         private val COLOR_TEXT_HINT = Color.parseColor("#7E8A97")
 
-        fun start(context: Context, payment: ParsedPayment) {
+        fun start(context: Context, payment: ParsedPayment): String {
             if (!Settings.canDrawOverlays(context)) {
                 Log.w(TAG, "Cannot start PopupOverlayService: overlay permission not granted")
-                return
+                PaymentFallbackNotifier.showFallbackNotification(context, payment)
+                return "Overlay OFF -> Fallback notification"
             }
 
             val intent = Intent(context, PopupOverlayService::class.java).apply {
@@ -506,10 +515,13 @@ class PopupOverlayService : Service() {
                 putExtra(EXTRA_RAW_TEXT, payment.rawText)
             }
 
-            try {
+            return try {
                 ContextCompat.startForegroundService(context, intent)
+                "Popup launched"
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start PopupOverlayService", e)
+                PaymentFallbackNotifier.showFallbackNotification(context, payment)
+                "Background launch blocked (${e.javaClass.simpleName}) -> Fallback notification"
             }
         }
     }

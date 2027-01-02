@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,6 +109,17 @@ fun isOverlayPermissionGranted(context: Context): Boolean {
     return Settings.canDrawOverlays(context)
 }
 
+fun isPostNotificationsGranted(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    } else {
+        true
+    }
+}
+
 @Composable
 fun SetupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -117,6 +129,7 @@ fun SetupScreen(modifier: Modifier = Modifier) {
     var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
     var smsPermissionGranted by remember { mutableStateOf(isSmsPermissionGranted(context)) }
     var overlayPermissionGranted by remember { mutableStateOf(isOverlayPermissionGranted(context)) }
+    var postNotificationsGranted by remember { mutableStateOf(isPostNotificationsGranted(context)) }
     var showSmsRestrictedHint by remember { mutableStateOf(false) }
     var isExportingCsv by remember { mutableStateOf(false) }
     var showDevTools by remember { mutableStateOf(false) }
@@ -129,6 +142,12 @@ fun SetupScreen(modifier: Modifier = Modifier) {
             results[Manifest.permission.READ_SMS] == true) || isSmsPermissionGranted(context)
         smsPermissionGranted = granted
         showSmsRestrictedHint = !granted
+    }
+
+    val postNotificationsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        postNotificationsGranted = granted || isPostNotificationsGranted(context)
     }
 
     val createCsvLauncher = rememberLauncherForActivityResult(
@@ -191,6 +210,7 @@ fun SetupScreen(modifier: Modifier = Modifier) {
                     showSmsRestrictedHint = false
                 }
                 overlayPermissionGranted = isOverlayPermissionGranted(context)
+                postNotificationsGranted = isPostNotificationsGranted(context)
                 logs = NotificationLogStore.getLogs(context)
             }
         }
@@ -248,6 +268,17 @@ fun SetupScreen(modifier: Modifier = Modifier) {
                 onOpenSettings = {
                     val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                     context.startActivity(intent)
+                }
+            )
+        }
+
+        item {
+            PostNotificationsCard(
+                isEnabled = postNotificationsGranted,
+                onRequestPermission = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        postNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
             )
         }
@@ -323,6 +354,7 @@ fun SetupScreen(modifier: Modifier = Modifier) {
                                 showSmsRestrictedHint = false
                             }
                             overlayPermissionGranted = isOverlayPermissionGranted(context)
+                            postNotificationsGranted = isPostNotificationsGranted(context)
                             logs = NotificationLogStore.getLogs(context)
                         }) {
                             Icon(
@@ -572,6 +604,66 @@ private fun OverlayPermissionCard(
 }
 
 @Composable
+private fun PostNotificationsCard(
+    isEnabled: Boolean,
+    onRequestPermission: () -> Unit
+) {
+    val requiresRuntimePermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Post Notifications (Android 13+)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+
+                StatusBadge(isEnabled = isEnabled)
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = if (requiresRuntimePermission) {
+                    "Enables clickable fallback payment alerts if MIUI/Android blocks the floating popup when the app is closed."
+                } else {
+                    "Not required on Android 12 or below — fallback alerts are enabled automatically."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (requiresRuntimePermission) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Button(
+                    onClick = onRequestPermission,
+                    enabled = !isEnabled,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (isEnabled) "Notifications Enabled" else "Grant Notification Permission"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DeviceSettingsHelperCard(
     onOpenAppInfo: () -> Unit
 ) {
@@ -593,7 +685,7 @@ private fun DeviceSettingsHelperCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "On MIUI / HyperOS / Android 13+, open App Info and make sure you enable: Allow restricted settings (top-right ⋮ menu), Autostart, and Battery: No restrictions.",
+                text = "Open App Info → Other permissions → 'Display pop-up windows while running in the background' → Always allow, plus Autostart ON and Battery: No restrictions.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

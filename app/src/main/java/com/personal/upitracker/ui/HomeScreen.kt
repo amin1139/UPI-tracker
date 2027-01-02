@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.personal.upitracker.data.PaymentEntity
+import com.personal.upitracker.parser.ParsedPayment
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -53,6 +54,8 @@ private val PAYMENT_TAGS = listOf("Food", "Travel", "Bills", "Friends", "Shoppin
 @Composable
 fun HomeScreen(
     viewModel: PaymentViewModel,
+    pendingPayment: ParsedPayment? = null,
+    onPendingPaymentConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val payments by viewModel.filteredPayments.collectAsState()
@@ -165,10 +168,35 @@ fun HomeScreen(
 
     if (showAddDialog) {
         AddPaymentDialog(
+            dialogTitle = "Add Manual Payment",
+            initialAmount = "",
+            initialNote = "",
             onDismiss = { showAddDialog = false },
             onSave = { amount, note, tag ->
                 viewModel.addPayment(amount = amount, note = note, tag = tag, appName = "Manual")
                 showAddDialog = false
+            }
+        )
+    }
+
+    if (pendingPayment != null) {
+        val prefilledAmount = remember(pendingPayment) {
+            String.format(Locale.US, "%.2f", pendingPayment.amount)
+        }
+        AddPaymentDialog(
+            dialogTitle = "Record UPI Payment (${pendingPayment.appName})",
+            initialAmount = prefilledAmount,
+            initialNote = pendingPayment.recipient,
+            onDismiss = onPendingPaymentConsumed,
+            onSave = { amount, note, tag ->
+                viewModel.addPayment(
+                    amount = amount,
+                    note = note,
+                    tag = tag,
+                    appName = pendingPayment.appName,
+                    rawText = pendingPayment.rawText
+                )
+                onPendingPaymentConsumed()
             }
         )
     }
@@ -295,17 +323,20 @@ private fun PaymentItemCard(
 
 @Composable
 private fun AddPaymentDialog(
+    dialogTitle: String,
+    initialAmount: String,
+    initialNote: String,
     onDismiss: () -> Unit,
     onSave: (amount: Double, note: String, tag: String) -> Unit
 ) {
-    var amountText by remember { mutableStateOf("") }
-    var noteText by remember { mutableStateOf("") }
-    var selectedTag by remember { mutableStateOf(PAYMENT_TAGS.first()) }
+    var amountText by remember(initialAmount) { mutableStateOf(initialAmount) }
+    var noteText by remember(initialNote) { mutableStateOf(initialNote) }
+    var selectedTag by remember { mutableStateOf(PAYMENT_TAGS.last()) }
     var amountError by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Manual Payment") },
+        title = { Text(dialogTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
